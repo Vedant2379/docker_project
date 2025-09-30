@@ -1,0 +1,129 @@
+# apiVersion: apps/v1
+# kind: Deployment
+# metadata:
+#   name: api-gateway
+# spec:
+#   replicas: 1
+#   selector:
+#     matchLabels:
+#       app: api-gateway
+#   template:
+#     metadata:
+#       labels:
+#         app: api-gateway
+#     spec:
+#       containers:
+#       - name: api-gateway
+#         image: api-gateway:1.0
+#         imagePullPolicy: IfNotPresent
+#         env:
+#           - name: PRODUCT_BASE
+#             value: "http://product-service:3001"
+#           - name: USER_BASE
+#             value: "http://user-service:3003"
+#           - name: ORDER_BASE
+#             value: "http://order-service:3002"
+#         ports:
+#           - containerPort: 3000
+#         resources:
+#           requests:
+#             cpu: "100m"
+#             memory: "128Mi"
+#           limits:
+#             cpu: "500m"
+#             memory: "512Mi"
+#         livenessProbe:
+#           httpGet:
+#             path: /health
+#             port: 3000
+#           initialDelaySeconds: 15
+#           periodSeconds: 10
+#         readinessProbe:
+#           httpGet:
+#             path: /health
+#             port: 3000
+#           initialDelaySeconds: 10
+#           periodSeconds: 5
+# ---
+# apiVersion: v1
+# kind: Service
+# metadata:
+#   name: api-gateway
+# spec:
+#   selector:
+#     app: api-gateway
+#   ports:
+#     - port: 3000
+#       nodePort: 30080
+#       targetPort: 3000
+#   type: NodePort
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-gateway
+  template:
+    metadata:
+      labels:
+        app: api-gateway
+    spec:
+      # Init container waits for product, user, and order services to be reachable
+      initContainers:
+      - name: wait-for-services
+        image: busybox
+        command:
+          - sh
+          - -c
+          - |
+            until nc -z product-service 3001; do echo waiting for product-service; sleep 2; done;
+            until nc -z user-service 3003; do echo waiting for user-service; sleep 2; done;
+            until nc -z order-service 3002; do echo waiting for order-service; sleep 2; done;
+      containers:
+      - name: api-gateway
+        image: api-gateway:1.0
+        imagePullPolicy: IfNotPresent
+        env:
+          - name: PRODUCT_BASE
+            value: "http://product-service:3001"
+          - name: USER_BASE
+            value: "http://user-service:3003"
+          - name: ORDER_BASE
+            value: "http://order-service:3002"
+        ports:
+          - containerPort: 3000
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 15
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway
+spec:
+  selector:
+    app: api-gateway
+  ports:
+    - port: 3000
+      nodePort: 30080
+      targetPort: 3000
+  type: NodePort

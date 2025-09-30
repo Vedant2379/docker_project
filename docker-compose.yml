@@ -1,0 +1,90 @@
+# version: '3.9'
+# services:
+#   api-gateway:
+#     build: ./api-gateway
+#     ports:
+#       - "3000:3000"
+#     volumes:
+#       - ./api-gateway:/app
+#     depends_on:
+#       - product-service
+#       - user-service
+#       - order-service
+
+#   product-service:
+#     build: ./product-service
+#     ports:
+#       - "3001:3001"
+#     volumes:
+#       - ./product-service:/app
+
+#   order-service:
+#     build: ./order-service
+#     ports:
+#       - "3002:3002"
+#     volumes:
+#       - ./order-service:/app
+
+#   user-service:
+#     build: ./user-service
+#     ports:
+#       - "3003:3003"
+#     volumes:
+#       - ./user-service:/app
+version: '3.9'
+services:
+  mongo:
+    image: mongo:6
+    container_name: micro_mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+  product-service:
+    build: ./product-service
+    ports:
+      - "3001:3001"
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/productdb
+    depends_on:
+      - mongo
+
+  user-service:
+    build: ./user-service
+    ports:
+      - "3003:3003"
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/userdb
+    depends_on:
+      - mongo
+
+  order-service:
+    build: ./order-service
+    ports:
+      - "3002:3002"
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/orderdb
+      - PRODUCT_BASE=http://product-service:3001
+      - USER_BASE=http://user-service:3003
+    depends_on:
+      - product-service
+      - user-service
+      - mongo
+
+  api-gateway:
+    build: ./api-gateway
+    ports:
+      - "3000:3000"
+    environment:
+      - PRODUCT_BASE=http://product-service:3001
+      - USER_BASE=http://user-service:3003
+      - ORDER_BASE=http://order-service:3002
+    depends_on:
+      - product-service
+      - user-service
+      - order-service
+
+volumes:
+  mongo-data:
